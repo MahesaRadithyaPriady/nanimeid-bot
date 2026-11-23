@@ -88,8 +88,6 @@ function drawCover(ctx, img, x, y, w, h) {
 }
 
 function pickAccent(d) {
-  const badge = (d.badges_active || [])[0];
-  if (badge && hexToRgb(badge.title_color)) return badge.title_color;
   const lvl = String(d.vip?.vip_level || '').toUpperCase();
   for (const k of Object.keys(VIP_COLORS)) if (lvl.includes(k)) return VIP_COLORS[k];
   return '#4FC3F7';
@@ -104,13 +102,10 @@ async function renderProfileCard(p, { assetBase } = {}) {
   const prof = d.profile || {};
   const accent = pickAccent(d);
   const abs = (u) => (!u ? null : /^https?:/i.test(u) ? u : assetBase ? new URL(String(u).replace(/^[/]+/, ''), assetBase).toString() : null);
-  const badge = (d.badges_active || [])[0] || null;
-
-  const [banner, avatar, border, badgeIcon] = await Promise.all([
+  const [banner, avatar, border] = await Promise.all([
     fetchImage(abs(prof.banner_url)),
     fetchImage(abs(prof.avatar_url)),
     fetchImage(abs(p.avatar_border_active?.image_url)),
-    fetchImage(abs(badge?.badge_icon)),
   ]);
 
   const canvas = createCanvas(W, H);
@@ -237,7 +232,7 @@ async function renderProfileCard(p, { assetBase } = {}) {
     ctx.fillText(`${chipText}`, cx + 18, cy + 27);
   }
 
-  // Sub-baris: @username · badge · clan
+  // Sub-baris: @username · clan (badge sengaja tidak ditampilkan)
   let sx = textX;
   const subY = nameY + 40;
   ctx.font = font('SemiBold', 22);
@@ -250,18 +245,6 @@ async function renderProfileCard(p, { assetBase } = {}) {
     ctx.fillText('  •  ', sx, subY);
     sx += ctx.measureText('  •  ').width;
   };
-  if (badge?.badge_name) {
-    sep();
-    if (badgeIcon) {
-      ctx.drawImage(badgeIcon, sx, subY - 24, 30, 30);
-      sx += 38;
-    }
-    ctx.fillStyle = hexToRgb(badge.title_color) ? badge.title_color : accent;
-    ctx.font = font('Bold', 22);
-    ctx.fillText(badge.badge_name, sx, subY);
-    sx += ctx.measureText(badge.badge_name).width;
-    ctx.font = font('SemiBold', 22);
-  }
   const clanName = cleanText(d.clan?.name || d.clan?.clan?.name);
   if (clanName) {
     sep();
