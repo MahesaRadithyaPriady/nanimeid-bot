@@ -151,7 +151,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (interaction.commandName === 'checkin') {
         const resp = await fetch(`${API_URL}discord/daily/preview`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Bot-Secret': process.env.DISCORD_BOT_API_SECRET || '' },
           body: JSON.stringify({ discord_id: interaction.user.id }),
         });
         const text = await resp.text();
@@ -249,7 +249,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.deferReply({ ephemeral: true });
         const resp = await fetch(`${API_URL}discord/daily/claim`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Bot-Secret': process.env.DISCORD_BOT_API_SECRET || '' },
           body: JSON.stringify({ discord_id: interaction.user.id }),
         });
         const text = await resp.text();
@@ -360,7 +360,7 @@ app.get('/auth/google/callback', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`Auth server listening on ${PUBLIC_BASE_URL}`);
 });
 
