@@ -1,7 +1,13 @@
 require('dotenv').config();
 
-const { Client, GatewayIntentBits, Events, REST, Routes, Partials, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
+const { Client, GatewayIntentBits, Events, REST, Routes, Partials, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, AttachmentBuilder, ApplicationCommandOptionType } = require('discord.js');
 const express = require('express');
+const { resolveUserId, getPublicProfile, API_URL: NANIME_API } = require('./src/nanimeApi');
+const { renderProfileCard } = require('./src/profileCard');
+
+// Cooldown /profile per user (render gambar cukup berat)
+const PROFILE_COOLDOWN_MS = 10000;
+const profileCooldown = new Map();
 
 const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
@@ -53,6 +59,19 @@ client.once(Events.ClientReady, (c) => {
       dm_permission: true,
     },
     {
+      name: 'profile',
+      description: 'Tampilkan kartu profil NanimeID',
+      dm_permission: true,
+      options: [
+        {
+          name: 'user',
+          description: 'Member yang mau dilihat profilnya (kosongkan untuk profil kamu)',
+          type: ApplicationCommandOptionType.User,
+          required: false,
+        },
+      ],
+    },
+    {
       name: 'checkin',
       description: 'Cek dan klaim daily reward NanimeID',
       dm_permission: true,
@@ -91,6 +110,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
             .setStyle(ButtonStyle.Secondary)
         );
         await interaction.reply({ content: 'Pilih aksi:', components: [row], ephemeral: true });
+        return;
+      }
+      if (interaction.commandName === 'profile') {
+        await handleProfile(interaction);
         return;
       }
       if (interaction.commandName === 'check') {
@@ -289,6 +312,50 @@ client.on(Events.InteractionCreate, async (interaction) => {
     console.error('Interaction error:', e);
   }
 });
+
+async function handleProfile(interaction) {
+  const target = interaction.options.getUser('user') || interaction.user;
+  const self = target.id === interaction.user.id;
+  const now = Date.now();
+  const last = profileCooldown.get(interaction.user.id) || 0;
+  if (now - last < PROFILE_COOLDOWN_MS) {
+    const wait = Math.ceil((PROFILE_COOLDOWN_MS - (now - last)) / 1000);
+    await interaction.reply({ content: `Tunggu ${wait} detik lagi ya sebelum pakai /profile.`, ephemeral: true });
+    return;
+  }
+  if (target.bot) {
+    await interaction.reply({ content: 'Bot tidak punya profil NanimeID.', ephemeral: true });
+    return;
+  }
+  profileCooldown.set(interaction.user.id, now);
+  await interaction.deferReply();
+  try {
+    const userId = await resolveUserId(target.id);
+    if (!userId) {
+      await interaction.editReply(self
+        ? 'Akun Discord kamu belum terhubung ke NanimeID. Jalankan **/login** dulu, lalu coba /profile lagi.'
+        : `**${target.username}** belum menghubungkan akun NanimeID.`);
+      return;
+    }
+    const payload = await getPublicProfile(userId);
+    if (!payload?.profile) {
+      await interaction.editReply('Profil tidak bisa dimuat sekarang. Coba lagi sebentar lagi.');
+      return;
+    }
+    const png = await renderProfileCard(payload, { assetBase: NANIME_API });
+    const file = new AttachmentBuilder(png, { name: 'profile.png' });
+    await interaction.editReply({ files: [file] });
+  } catch (e) {
+    console.error('profile error:', e);
+    profileCooldown.delete(interaction.user.id);
+    await interaction.editReply('Terjadi kesalahan saat membuat kartu profil.').catch(() => {});
+  }
+}
+
+setInterval(() => {
+  const cutoff = Date.now() - PROFILE_COOLDOWN_MS;
+  for (const [k, v] of profileCooldown) if (v < cutoff) profileCooldown.delete(k);
+}, 60000).unref();
 
 client.login(DISCORD_TOKEN).catch((err) => {
   console.error('Failed to login to Discord:', err);

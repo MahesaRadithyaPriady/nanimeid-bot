@@ -12,6 +12,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@napi-rs/canvas": "^0.1.65",
     "discord.js": "^14.24.2",
     "dotenv": "^17.2.3",
     "express": "^4.21.1",
